@@ -12,9 +12,11 @@ from app.main import app
 from app.services.evaluator import compute_weighted_score, score_to_verdict
 from pathlib import Path
 from app.routers.jobs import (
+    _compute_skill_priority,
     _matches_date_filter,
     _matches_experience_filter,
     _matches_india_filter,
+    _matches_priority_stack,
     _matches_title_relevance,
 )
 from app.services.job_fetcher import FetchedJob, make_job_key
@@ -105,6 +107,19 @@ def test_weighted_scoring_and_job_key():
     assert _matches_date_filter(recent_day, 10) is True
     assert _matches_date_filter(old_day, 10) is False
     assert _matches_date_filter(None, 10) is True
+
+    # Priority skill extraction + CI/CD & DevOps exclusion
+    skills_py, score_py = _compute_skill_priority(
+        "Python Backend & AI Developer",
+        "Build FastAPI services with PostgreSQL, MongoDB, SQL, RAG and LLM pipelines.",
+    )
+    assert "Python" in skills_py and "PostgreSQL" in skills_py and "MongoDB" in skills_py and "SQL" in skills_py
+    _, score_plain = _compute_skill_priority("Software Developer", "Maintain Python CLI utilities.")
+    assert score_py > score_plain
+
+    assert _matches_priority_stack("Software Engineer - CI/CD & DevOps", "Jenkins, Terraform, Kubernetes, Ansible") is False
+    assert _matches_priority_stack("Software Engineer", "Java, Spring Boot, Jenkins, CI/CD, Kubernetes, Terraform") is False
+    assert _matches_priority_stack("Python Backend Developer", "Django, FastAPI, PostgreSQL, MongoDB, SQL, Docker") is True
 
 
 def test_multi_user_isolation_and_llm_settings(client: TestClient):
@@ -220,3 +235,7 @@ def test_multi_user_isolation_and_llm_settings(client: TestClient):
         r_del = client.delete(f"/api/applications/{app_id}", headers={"Authorization": f"Bearer {token_a}"})
         assert r_del.status_code == 200
         assert r_del.json()["deleted"] is True
+
+    r_portals = client.get("/api/jobs/portal-links", headers={"Authorization": f"Bearer {token_a}"})
+    assert r_portals.status_code == 200
+    assert len(r_portals.json()["links"]) == 9

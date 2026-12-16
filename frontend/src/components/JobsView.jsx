@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
-import { Award, ExternalLink, PlusCircle, Search, Sparkles, Trash2 } from "lucide-react";
+import { Award, ExternalLink, Globe, PlusCircle, Search, Sparkles, Trash2 } from "lucide-react";
 import api from "../api/client";
 
 export default function JobsView({ onSelectForApply }) {
   const [jobs, setJobs] = useState([]);
+  const [portalLinks, setPortalLinks] = useState([]);
+  const [serverSearchConfigured, setServerSearchConfigured] = useState(false);
+  const [showPortalsPanel, setShowPortalsPanel] = useState(true);
   const [importForm, setImportForm] = useState({
     url: "",
     title: "",
@@ -13,9 +16,19 @@ export default function JobsView({ onSelectForApply }) {
   });
   const [includeRemoteOk, setIncludeRemoteOk] = useState(false);
   const [includeArbeitnow, setIncludeArbeitnow] = useState(false);
+  const [includePortalsSearch, setIncludePortalsSearch] = useState(
+    () => localStorage.getItem("ai_job_portals_search") === "true"
+  );
+  const [searchProvider, setSearchProvider] = useState(
+    () => localStorage.getItem("ai_job_search_provider") || "tavily"
+  );
+  const [searchApiKey, setSearchApiKey] = useState(
+    () => localStorage.getItem("ai_job_search_key") || ""
+  );
   const [indiaOnly, setIndiaOnly] = useState(true);
   const [maxExpYears, setMaxExpYears] = useState(3);
   const [matchTargetRoles, setMatchTargetRoles] = useState(true);
+  const [requirePriorityStack, setRequirePriorityStack] = useState(true);
   const [maxAgeDays, setMaxAgeDays] = useState(10);
   const [filterMode, setFilterMode] = useState("india_or_fit");
   const [searchText, setSearchText] = useState("");
@@ -27,12 +40,27 @@ export default function JobsView({ onSelectForApply }) {
     loadJobs();
   }, []);
 
+  useEffect(() => {
+    loadPortalLinks();
+  }, [maxAgeDays]);
+
   async function loadJobs() {
     try {
       const { data } = await api.get("/jobs");
       setJobs(data);
     } catch (e) {
       setErr(e.response?.data?.detail || "Failed to load jobs");
+    }
+  }
+
+  async function loadPortalLinks() {
+    try {
+      const days = maxAgeDays === "all" ? 30 : Number(maxAgeDays);
+      const { data } = await api.get(`/jobs/portal-links?max_age_days=${days}`);
+      setPortalLinks(data.links || []);
+      setServerSearchConfigured(Boolean(data.server_search_configured));
+    } catch {
+      // ignore non-critical launcher fetch error
     }
   }
 
@@ -44,17 +72,24 @@ export default function JobsView({ onSelectForApply }) {
       const { data } = await api.post("/jobs/scrape", {
         include_remoteok: includeRemoteOk,
         include_arbeitnow: includeArbeitnow,
+        include_portals_search: includePortalsSearch,
+        search_provider: searchProvider,
+        search_api_key: searchApiKey.trim(),
         india_only: indiaOnly,
         max_experience_years: maxExpYears === "all" ? null : Number(maxExpYears),
         skip_senior_titles: maxExpYears !== "all",
         match_target_roles: matchTargetRoles,
+        require_priority_stack: requirePriorityStack,
         max_age_days: maxAgeDays === "all" ? null : Number(maxAgeDays),
         limit_per_source: 50,
       });
+      if (data.errors?.length) {
+        setErr(data.errors.join(" | "));
+      }
       setMsg(
-        `Fetched ${data.fetched_total} listings: ${data.added_count} new added, ` +
+        `Fetched ${data.fetched_total} listings: ${data.added_count} priority matches added, ` +
           `${data.skipped_foreign || 0} foreign, ${data.skipped_senior || 0} senior, ` +
-          `${data.skipped_irrelevant || 0} off-title, ${data.skipped_old || 0} old (>${maxAgeDays}d) skipped, ` +
+          `${data.skipped_irrelevant || 0} off-role/CI-CD, ${data.skipped_old || 0} old (>${maxAgeDays}d) skipped, ` +
           `${data.skipped_duplicates} duplicates.`
       );
       await loadJobs();
@@ -106,6 +141,7 @@ export default function JobsView({ onSelectForApply }) {
   }
 
   async function cleanupExcluded() {
+    if (!window.confirm("Remove all jobs marked Excluded (Gate FAIL)?")) return;
     setBusy(true);
     setErr("");
     setMsg("");
@@ -121,11 +157,12 @@ export default function JobsView({ onSelectForApply }) {
   }
 
   async function cleanupSenior() {
+    const years = maxExpYears === "all" ? 3 : Number(maxExpYears);
+    if (!window.confirm(`Remove unapplied Senior / ${years + 1}+ yrs roles from the list?`)) return;
     setBusy(true);
     setErr("");
     setMsg("");
     try {
-      const years = maxExpYears === "all" ? 3 : Number(maxExpYears);
       const { data } = await api.delete(`/jobs/cleanup-senior?max_years=${years}`);
       setMsg(`Removed ${data.deleted_count} Senior / ${years + 1}+ yrs job(s).`);
       await loadJobs();
@@ -137,15 +174,22 @@ export default function JobsView({ onSelectForApply }) {
   }
 
   async function cleanupStale() {
+    const days = maxAgeDays === "all" ? 10 : Number(maxAgeDays);
+    if (
+      !window.confirm(
+        `Remove unapplied/undrafted jobs older than ${days} days, off-title, or CI/CD/DevOps roles? (Drafted applications are kept safe.)`
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     setErr("");
     setMsg("");
     try {
-      const days = maxAgeDays === "all" ? 10 : Number(maxAgeDays);
       const { data } = await api.delete(
-        `/jobs/cleanup-stale?max_age_days=${days}&match_target_roles=${matchTargetRoles}`
+        `/jobs/cleanup-stale?max_age_days=${days}&match_target_roles=${matchTargetRoles}&require_priority_stack=${requirePriorityStack}`
       );
-      setMsg(`Removed ${data.deleted_count} old (>${days}d) / off-title job(s).`);
+      setMsg(`Removed ${data.deleted_count} old (>${days}d) / off-role / CI-CD job(s).`);
       await loadJobs();
     } catch (e) {
       setErr(e.response?.data?.detail || "Stale cleanup failed");
@@ -183,7 +227,7 @@ export default function JobsView({ onSelectForApply }) {
 
     if (searchText.trim()) {
       const q = searchText.trim().toLowerCase();
-      const hay = `${job.title} ${job.company} ${job.location}`.toLowerCase();
+      const hay = `${job.title} ${job.company} ${job.location} ${(job.matched_skills || []).join(" ")}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -203,7 +247,7 @@ export default function JobsView({ onSelectForApply }) {
         <div>
           <h2 className="text-2xl font-bold text-white">Job Discovery & Ranker</h2>
           <p className="text-sm text-slate-400">
-            Scrape free public ATS boards (Greenhouse/Lever/Ashby/RemoteOK) or import any URL/JD, then batch-rank.
+            Scrape ATS boards (Ashby, Greenhouse, Lever, Zoho, Keka, Workable, Recruitee, SmartRecruiters) + 9 Indian Portals, prioritizing Python / AI-ML / Backend / SQL / PostgreSQL / MongoDB.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -243,6 +287,14 @@ export default function JobsView({ onSelectForApply }) {
               onChange={(e) => setMatchTargetRoles(e.target.checked)}
             />
             Match Target Titles Only
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-teal-300">
+            <input
+              type="checkbox"
+              checked={requirePriorityStack}
+              onChange={(e) => setRequirePriorityStack(e.target.checked)}
+            />
+            Python / AI-ML / Backend Only (Skip CI/CD &amp; DevOps)
           </label>
           <label className="inline-flex items-center gap-2 font-medium text-indigo-300">
             <span>Posted Within:</span>
@@ -329,6 +381,100 @@ export default function JobsView({ onSelectForApply }) {
           {err}
         </div>
       )}
+
+      {/* 9 Indian Job Portals Quick Launcher + Tavily/Serper Search API */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Globe className="w-4 h-4 text-teal-400" />
+            9 Indian Portals Discovery (Naukri · LinkedIn · Indeed · Instahyre · Wellfound · Cutshort · Hirist · Foundit · iimjobs)
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowPortalsPanel((v) => !v)}
+            className="text-xs text-teal-400 hover:text-teal-300 font-medium"
+          >
+            {showPortalsPanel ? "Hide Panel" : "Show 9 Portals"}
+          </button>
+        </div>
+
+        {showPortalsPanel && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {portalLinks.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold text-white">{p.name}</div>
+                    <div className="text-[11px] text-slate-400">{p.domain}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href={p.direct_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-md bg-teal-600 hover:bg-teal-500 px-2 py-1 text-[11px] font-medium text-white"
+                    >
+                      Open
+                    </a>
+                    <a
+                      href={p.google_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`Google site:${p.domain} last ${maxAgeDays === "all" ? 30 : maxAgeDays} days`}
+                      className="rounded-md border border-slate-700 hover:border-teal-500 px-2 py-1 text-[11px] text-slate-300"
+                    >
+                      Google
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 flex flex-wrap items-center gap-3 text-xs">
+              <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-teal-300">
+                <input
+                  type="checkbox"
+                  checked={includePortalsSearch}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIncludePortalsSearch(checked);
+                    localStorage.setItem("ai_job_portals_search", String(checked));
+                  }}
+                />
+                Auto-Scrape 9 Portals via Search API on &quot;Scrape Free Boards&quot;
+              </label>
+              <select
+                value={searchProvider}
+                onChange={(e) => {
+                  setSearchProvider(e.target.value);
+                  localStorage.setItem("ai_job_search_provider", e.target.value);
+                }}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white"
+              >
+                <option value="tavily">Tavily Search API (1,000 free/mo)</option>
+                <option value="serper">Serper.dev Google API (2,500 free)</option>
+              </select>
+              <input
+                type="password"
+                value={searchApiKey}
+                onChange={(e) => {
+                  setSearchApiKey(e.target.value);
+                  localStorage.setItem("ai_job_search_key", e.target.value);
+                }}
+                placeholder={
+                  serverSearchConfigured
+                    ? "Using server .env key (or paste override)"
+                    : "Optional: Paste Tavily tvly-... or Serper API key"
+                }
+                className="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1 text-xs text-white"
+              />
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Import Single URL or Paste JD */}
       <form
@@ -456,11 +602,28 @@ export default function JobsView({ onSelectForApply }) {
                         Unranked
                       </span>
                     )}
+                    {job.priority_score > 0 && (
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border border-teal-500/30 bg-teal-500/10 text-teal-300">
+                        Stack Match: {job.priority_score}
+                      </span>
+                    )}
                   </div>
                   <p className="text-sm text-slate-300 mt-0.5">
                     {job.company} {job.location ? `· ${job.location}` : ""} ·{" "}
                     <span className="text-xs text-slate-400">{job.portal}</span>
                   </p>
+                  {job.matched_skills?.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {job.matched_skills.map((sk) => (
+                        <span
+                          key={sk}
+                          className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 border border-slate-700"
+                        >
+                          {sk}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">

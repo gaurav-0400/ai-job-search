@@ -450,7 +450,7 @@ export default function SetupView({ user, onUserUpdated }) {
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <label className="text-xs font-medium text-slate-300">
-              Free Public ATS Company Boards to Scrape (Ashby / Greenhouse / Lever / Zoho Recruit / Keka / SmartRecruiters)
+              Free Public ATS Company Boards to Scrape (Ashby / Greenhouse / Lever / Zoho Recruit / Keka / Workable / Recruitee / SmartRecruiters)
             </label>
             <div className="flex items-center gap-3">
               <button
@@ -473,6 +473,10 @@ export default function SetupView({ user, onUserUpdated }) {
                     { provider: "ashby", slug: "aiprise", company_name: "AiPrise (Bengaluru)" },
                     { provider: "ashby", slug: "reacher", company_name: "Reacher (Remote India)" },
                     { provider: "smartrecruiters", slug: "BoschGroup", company_name: "Bosch India (Bengaluru/Pune)" },
+                    { provider: "recruitee", slug: "clanx", company_name: "Clanx AI (Bengaluru/Remote India)" },
+                    { provider: "recruitee", slug: "aftershoot", company_name: "Aftershoot (Delhi/Remote India)" },
+                    { provider: "recruitee", slug: "transperfect", company_name: "TransPerfect (Bengaluru/Chennai)" },
+                    { provider: "workable", slug: "jove", company_name: "JoVE (India Remote)" },
                   ];
                   const existing = new Set(
                     (profile.ats_sources || []).map((s) => `${s.provider}:${s.slug.toLowerCase()}`)
@@ -524,6 +528,8 @@ export default function SetupView({ user, onUserUpdated }) {
                   <option value="lever">Lever</option>
                   <option value="zohorecruit">Zoho Recruit (India)</option>
                   <option value="keka">Keka Hire (India)</option>
+                  <option value="workable">Workable</option>
+                  <option value="recruitee">Recruitee</option>
                   <option value="smartrecruiters">SmartRecruiters</option>
                 </select>
                 <input

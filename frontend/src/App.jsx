@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BarChart3, Briefcase, FileCheck2, LogOut, Search, Settings } from "lucide-react";
+import { BarChart3, Briefcase, FileCheck2, LogOut, Palette, Search, Settings } from "lucide-react";
 import api from "./api/client";
 import ApplyStudioView from "./components/ApplyStudioView";
 import AuthView from "./components/AuthView";
@@ -13,6 +13,13 @@ export default function App() {
   const [backendError, setBackendError] = useState("");
   const [page, setPage] = useState("setup");
   const [selectedJob, setSelectedJob] = useState(null);
+  const [theme, setTheme] = useState(() => localStorage.getItem("ai_job_theme") || "light");
+
+  function switchTheme(nextTheme) {
+    setTheme(nextTheme);
+    localStorage.setItem("ai_job_theme", nextTheme);
+    document.documentElement.setAttribute("data-theme", nextTheme);
+  }
 
   function loadSession() {
     const token = localStorage.getItem("ai_job_search_token");
@@ -133,19 +140,46 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="pt-6 mt-6 border-t border-slate-800 flex items-center justify-between text-xs">
-          <div className="truncate pr-2">
-            <div className="font-medium text-white truncate">{user.full_name}</div>
-            <div className="text-slate-400 truncate">{user.email}</div>
+        <div className="pt-6 mt-6 border-t border-slate-800 space-y-3 text-xs">
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 mb-1.5">
+              <Palette className="w-3.5 h-3.5" /> UI Theme
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {[
+                ["light", "Light"],
+                ["warm", "Warm"],
+                ["dusk", "Dusk"],
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => switchTheme(id)}
+                  className={`py-1 px-2 rounded-md text-[11px] font-medium transition border ${
+                    theme === id
+                      ? "bg-teal-600 text-white border-transparent"
+                      : "bg-slate-950 text-slate-400 hover:text-white border-slate-800"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign out"
-            className="p-2 rounded-lg border border-slate-800 text-slate-400 hover:text-rose-400"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+          <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+            <div className="truncate pr-2">
+              <div className="font-medium text-white truncate">{user.full_name}</div>
+              <div className="text-slate-400 truncate">{user.email}</div>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign out"
+              className="p-2 rounded-lg border border-slate-800 text-slate-400 hover:text-rose-400"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </aside>
 

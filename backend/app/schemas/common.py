@@ -80,7 +80,9 @@ class ProjectItem(BaseModel):
 
 
 class ATSSourceItem(BaseModel):
-    provider: str = Field(pattern="^(greenhouse|lever|ashby|zohorecruit|keka|smartrecruiters)$")
+    provider: str = Field(
+        pattern="^(greenhouse|lever|ashby|zohorecruit|keka|smartrecruiters|workable|recruitee)$"
+    )
     slug: str = Field(min_length=1, max_length=120)
     company_name: str = ""
 
@@ -128,11 +130,15 @@ class ScrapeRequest(BaseModel):
     ats_sources: list[ATSSourceItem] = Field(default_factory=list)
     include_remoteok: bool = False
     include_arbeitnow: bool = False
+    include_portals_search: bool = False
+    search_provider: str = ""
+    search_api_key: str = ""
     india_only: bool = True
     location_keywords: list[str] = Field(default_factory=list)
     max_experience_years: int | None = Field(default=3, ge=0, le=20)
     skip_senior_titles: bool = True
     match_target_roles: bool = True
+    require_priority_stack: bool = True
     max_age_days: int | None = Field(default=10, ge=1, le=365)
     limit_per_source: int = Field(default=50, ge=1, le=100)
 
@@ -177,6 +183,8 @@ class JobOut(BaseModel):
     eligibility_note: str | None
     strengths: list[str]
     gaps: list[str]
+    matched_skills: list[str] = Field(default_factory=list)
+    priority_score: int = 0
     created_at: datetime
     ranked_at: datetime | None
 

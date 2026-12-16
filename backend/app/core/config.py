@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     DEFAULT_LLM_MODEL: str = "openai/gpt-oss-120b"
     DEFAULT_LLM_BASE_URL: str = ""
 
+    # Optional Web Search API for automated 9-Indian-portal discovery (tavily | serper)
+    SEARCH_PROVIDER: str = "none"
+    SEARCH_API_KEY: str = ""
+
     LUALATEX_BIN: str = "lualatex"
     XELATEX_BIN: str = "xelatex"
     STORAGE_DIR: Path = BASE_DIR / "storage"

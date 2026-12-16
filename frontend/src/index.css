@@ -1,1 +1,213 @@
 @import "tailwindcss";
+
+/* Default theme: Soft Light (Slate & Ocean Blue) — low-glare, eye-friendly */
+:root,
+[data-theme="light"] {
+  --bg-canvas: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-soft: #f8fafc;
+  --bg-subtle: #f1f5f9;
+  --bg-chip: #e2e8f0;
+  --border-subtle: #dbe3ee;
+  --border-input: #cbd5e1;
+  --text-strong: #0f172a;
+  --text-body: #334155;
+  --text-muted: #64748b;
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-primary-soft: rgba(37, 99, 235, 0.1);
+  --accent-primary-text: #1d4ed8;
+  --accent-secondary: #475569;
+  --accent-secondary-hover: #334155;
+  --accent-secondary-text: #334155;
+  --status-emerald: #047857;
+  --status-amber: #b45309;
+  --status-rose: #be123c;
+  --status-sky: #0369a1;
+}
+
+/* Theme 2: Warm Paper (Cream Sand & Forest Pine) */
+[data-theme="warm"] {
+  --bg-canvas: #f5f0e6;
+  --bg-surface: #fffdf9;
+  --bg-surface-soft: #faf6ee;
+  --bg-subtle: #f7f1e5;
+  --bg-chip: #ebe3d3;
+  --border-subtle: #e2d8c5;
+  --border-input: #d2c6b0;
+  --text-strong: #1f2421;
+  --text-body: #3d443f;
+  --text-muted: #6b726c;
+  --accent-primary: #0f766e;
+  --accent-primary-hover: #115e59;
+  --accent-primary-soft: rgba(15, 118, 110, 0.11);
+  --accent-primary-text: #0f766e;
+  --accent-secondary: #6d5d4b;
+  --accent-secondary-hover: #574a3c;
+  --accent-secondary-text: #6d5d4b;
+  --status-emerald: #047857;
+  --status-amber: #b45309;
+  --status-rose: #be123c;
+  --status-sky: #0369a1;
+}
+
+/* Theme 3: Calm Dusk (Soft Slate Blue — gentler dark mode) */
+[data-theme="dusk"] {
+  --bg-canvas: #161e2e;
+  --bg-surface: #1e293b;
+  --bg-surface-soft: #1a2436;
+  --bg-subtle: #162032;
+  --bg-chip: #293548;
+  --border-subtle: #334155;
+  --border-input: #475569;
+  --text-strong: #f1f5f9;
+  --text-body: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent-primary: #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-primary-soft: rgba(56, 189, 248, 0.14);
+  --accent-primary-text: #7dd3fc;
+  --accent-secondary: #4f46e5;
+  --accent-secondary-hover: #4338ca;
+  --accent-secondary-text: #a5b4fc;
+  --status-emerald: #34d399;
+  --status-amber: #fbbf24;
+  --status-rose: #fda4af;
+  --status-sky: #7dd3fc;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-strong);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Surfaces & backgrounds */
+.bg-slate-950 {
+  background-color: var(--bg-canvas);
+}
+.bg-slate-900\/90,
+.bg-slate-900\/70,
+.bg-slate-900\/60 {
+  background-color: var(--bg-surface);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.bg-slate-900\/50,
+.bg-slate-900\/40 {
+  background-color: var(--bg-surface-soft);
+}
+.bg-slate-900\/90 .bg-slate-950,
+.bg-slate-900\/70 .bg-slate-950,
+.bg-slate-900\/60 .bg-slate-950,
+.bg-slate-900\/50 .bg-slate-950,
+input.bg-slate-950,
+textarea.bg-slate-950,
+select.bg-slate-950 {
+  background-color: var(--bg-subtle);
+}
+.bg-slate-800,
+.bg-slate-800\/60,
+.hover\:bg-slate-800\/60:hover,
+.hover\:bg-slate-950\/50:hover {
+  background-color: var(--bg-chip);
+}
+
+/* Borders */
+.border-slate-800,
+.border-slate-800\/80,
+.divide-slate-800 > :not(:last-child) {
+  border-color: var(--border-subtle);
+}
+.border-slate-700 {
+  border-color: var(--border-input);
+}
+
+/* Text */
+.text-white,
+.text-slate-100,
+.hover\:text-white:hover {
+  color: var(--text-strong);
+}
+.text-slate-200,
+.text-slate-300,
+.hover\:text-slate-200:hover {
+  color: var(--text-body);
+}
+.text-slate-400 {
+  color: var(--text-muted);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+/* Primary & Secondary Accents */
+.bg-teal-600 {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+}
+.bg-teal-600:hover,
+.hover\:bg-teal-500:hover {
+  background-color: var(--accent-primary-hover);
+  color: #ffffff;
+}
+.bg-teal-600\/20,
+.bg-teal-500\/20,
+.bg-teal-500\/10 {
+  background-color: var(--accent-primary-soft);
+}
+.text-teal-400,
+.text-teal-300,
+.text-teal-200,
+.hover\:text-teal-300:hover {
+  color: var(--accent-primary-text);
+}
+.border-teal-500\/40,
+.border-teal-500\/30,
+.focus\:border-teal-500:focus,
+.hover\:border-teal-500:hover {
+  border-color: var(--accent-primary);
+}
+
+.bg-indigo-600 {
+  background-color: var(--accent-secondary);
+  color: #ffffff;
+}
+.bg-indigo-600:hover,
+.hover\:bg-indigo-500:hover {
+  background-color: var(--accent-secondary-hover);
+  color: #ffffff;
+}
+.text-indigo-400,
+.text-indigo-300,
+.hover\:text-indigo-300:hover {
+  color: var(--accent-secondary-text);
+}
+
+/* Preserve white text on solid accent buttons */
+.bg-teal-600.text-white,
+.bg-indigo-600.text-white,
+.bg-teal-600 .text-white,
+.bg-indigo-600 .text-white {
+  color: #ffffff;
+}
+
+/* Soft semantic status text */
+.text-emerald-400,
+.text-emerald-300 {
+  color: var(--status-emerald);
+}
+.text-amber-400,
+.text-amber-300 {
+  color: var(--status-amber);
+}
+.text-rose-400,
+.text-rose-300,
+.hover\:text-rose-400:hover {
+  color: var(--status-rose);
+}
+.text-sky-300 {
+  color: var(--status-sky);
+}

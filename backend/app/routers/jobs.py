@@ -6,24 +6,30 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.job import JobPosting
+from app.models.profile import CandidateProfile
 from app.models.user import User
 from app.routers.profile import get_or_create_profile
 from app.schemas.common import ImportJobRequest, JobOut, RankRequest, ScrapeRequest
 from app.services.evaluator import evaluate_job_fit
 from app.services.job_fetcher import (
     FetchedJob,
+    build_indian_portal_search_links,
     fetch_single_url,
     make_job_key,
     scrape_arbeitnow,
     scrape_ashby_board,
     scrape_greenhouse_board,
+    scrape_indian_portals_search,
     scrape_keka_board,
     scrape_lever_board,
+    scrape_recruitee_board,
     scrape_remoteok,
     scrape_smartrecruiters_board,
+    scrape_workable_board,
     scrape_zohorecruit_board,
 )
 from app.services.llm_provider import LLMError, resolve_user_llm_config
@@ -185,6 +191,25 @@ _SPECIALTY_EXCLUSION_TOKENS = [
     "quality assurance",
     "devops",
     "sre",
+    "site reliability",
+    "ci/cd",
+    "cicd",
+    "ci cd",
+    "infrastructure",
+    "platform engineer",
+    "release engineer",
+    "build engineer",
+    "cloud engineer",
+    "kubernetes",
+    "terraform",
+    "sysadmin",
+    "embedded",
+    "firmware",
+    "blockchain",
+    "golang",
+    "java developer",
+    "c++",
+    ".net",
     "customer support",
 ]
 
@@ -247,6 +272,98 @@ def _matches_date_filter(posted_date: str | None, max_age_days: int | None) -> b
     return age <= max_age_days
 
 
+_PRIORITY_SKILL_RULES: list[tuple[str, re.Pattern[str], int]] = [
+    ("Python", re.compile(r"\bpython\b", re.I), 25),
+    ("AI/ML", re.compile(r"\b(?:ai|ml|ai/ml|machine\s+learning|deep\s+learning|artificial\s+intelligence)\b", re.I), 22),
+    ("GenAI/LLM/RAG", re.compile(r"\b(?:genai|gen\s*ai|generative\s+ai|llms?|rag|langchain|embeddings?)\b", re.I), 20),
+    ("FastAPI/Django", re.compile(r"\b(?:fastapi|django|flask|drf)\b", re.I), 18),
+    ("Backend", re.compile(r"\b(?:backend|back-end|rest\s*api|restful)\b", re.I), 15),
+    ("Software Dev", re.compile(r"\b(?:software\s+(?:developer|engineer|development)|sde)\b", re.I), 10),
+    ("PostgreSQL", re.compile(r"\b(?:postgres|postgresql)\b", re.I), 18),
+    ("SQL", re.compile(r"\bsql\b", re.I), 14),
+    ("MongoDB", re.compile(r"\b(?:mongodb|mongo)\b", re.I), 18),
+]
+
+_DEVOPS_SIGNAL_RE = re.compile(
+    r"\b(?:ci/cd|cicd|jenkins|terraform|ansible|helm|argocd|devops|site\s+reliability|kubernetes|k8s)\b",
+    re.I,
+)
+_CORE_STACK_LABELS = {"Python", "AI/ML", "GenAI/LLM/RAG", "FastAPI/Django"}
+
+
+def _compute_skill_priority(
+    title: str,
+    description: str,
+    profile: CandidateProfile | None = None,
+) -> tuple[list[str], int]:
+    """Extract prioritized Python/AI/Backend/DB skills from title+JD and compute priority score."""
+    title_text = title or ""
+    full_text = f"{title_text}\n{description or ''}"
+    matched: list[str] = []
+    score = 0
+
+    for label, pat, weight in _PRIORITY_SKILL_RULES:
+        if pat.search(full_text):
+            matched.append(label)
+            score += weight
+            if pat.search(title_text):
+                score += 8
+
+    # Include custom profile skills if not already covered
+    if profile and isinstance(profile.skills, dict):
+        seen_low = {m.lower() for m in matched}
+        for cat in profile.skills.get("categories", []):
+            for sk in (cat.get("items") or []):
+                s_clean = str(sk).strip()
+                if len(s_clean) >= 2 and s_clean.lower() not in seen_low:
+                    if re.search(rf"\b{re.escape(s_clean)}\b", full_text, re.I):
+                        matched.append(s_clean)
+                        seen_low.add(s_clean.lower())
+                        score += 4
+
+    # Boost roles combining Python/AI/Backend with Databases (SQL / PostgreSQL / MongoDB)
+    has_db = any(db in matched for db in ("SQL", "PostgreSQL", "MongoDB"))
+    has_core = any(c in matched for c in _CORE_STACK_LABELS)
+    if has_core and has_db:
+        score += 15
+
+    return matched[:12], score
+
+
+def _matches_priority_stack(
+    title: str,
+    description: str,
+    profile: CandidateProfile | None = None,
+) -> bool:
+    """Require core Python/AI/Backend stack and block CI/CD or DevOps-dominated jobs."""
+    matched, _ = _compute_skill_priority(title, description, profile)
+    has_core = any(m in _CORE_STACK_LABELS or m == "Backend" for m in matched)
+    if not has_core:
+        return False
+
+    title_low = (title or "").lower()
+    if _DEVOPS_SIGNAL_RE.search(title_low):
+        return False
+
+    devops_hits = len(_DEVOPS_SIGNAL_RE.findall(description or ""))
+    has_title_core = any(
+        re.search(r"\b(?:python|ai|ml|llm|rag|genai|django|fastapi|backend)\b", title_low)
+        for _ in [0]
+    )
+    if devops_hits >= 3 and not has_title_core and "Python" not in matched:
+        return False
+    return True
+
+
+def _serialize_job_out(row: JobPosting, profile: CandidateProfile | None) -> JobOut:
+    """Attach computed skill tags and priority score onto JobOut without DB schema changes."""
+    matched, prio = _compute_skill_priority(row.title, row.cleaned_description, profile)
+    out = JobOut.model_validate(row)
+    out.matched_skills = matched
+    out.priority_score = prio
+    return out
+
+
 def _upsert_fetched_jobs(user_id: str, fetched: list[FetchedJob], db: Session) -> list[JobPosting]:
     existing_keys = set(db.scalars(select(JobPosting.job_key).where(JobPosting.user_id == user_id)).all())
     existing_urls = {
@@ -285,19 +402,42 @@ def _upsert_fetched_jobs(user_id: str, fetched: list[FetchedJob], db: Session) -
     return added
 
 
+@router.get("/portal-links")
+def get_portal_links(
+    max_age_days: int = 10,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return pre-filtered search URLs for the 9 Indian job portals tailored to candidate roles/cities."""
+    profile = get_or_create_profile(current_user, db)
+    links = build_indian_portal_search_links(profile.target_roles, profile.preferred_locations, max_age_days)
+    return {
+        "links": links,
+        "server_search_configured": bool(
+            settings.SEARCH_PROVIDER in {"tavily", "serper"} and settings.SEARCH_API_KEY
+        ),
+        "server_search_provider": settings.SEARCH_PROVIDER,
+    }
+
+
 @router.get("", response_model=list[JobOut])
 def list_jobs(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """List all jobs belonging to the authenticated user."""
-    stmt = (
-        select(JobPosting)
-        .where(JobPosting.user_id == current_user.id)
-        .order_by(
-            JobPosting.rank_score.desc().nullslast(),
-            JobPosting.posted_date.desc().nullslast(),
-            JobPosting.created_at.desc(),
-        )
+    """List jobs ordered so Python/AI/Backend + DB skill matches and higher fit scores float to top."""
+    profile = get_or_create_profile(current_user, db)
+    stmt = select(JobPosting).where(JobPosting.user_id == current_user.id)
+    rows = list(db.scalars(stmt).all())
+    outs = [_serialize_job_out(r, profile) for r in rows]
+    outs.sort(
+        key=lambda j: (
+            0 if "Excluded" in (j.rank_verdict or "") else 1,
+            j.priority_score,
+            j.rank_score if j.rank_score is not None else -1,
+            j.posted_date or "",
+            j.created_at.timestamp() if j.created_at else 0,
+        ),
+        reverse=True,
     )
-    return list(db.scalars(stmt).all())
+    return outs
 
 
 @router.post("/scrape")
@@ -335,6 +475,25 @@ async def scrape_jobs(
             tasks.append(scrape_keka_board(slug, cname, payload.limit_per_source))
         elif prov == "smartrecruiters":
             tasks.append(scrape_smartrecruiters_board(slug, cname, payload.limit_per_source))
+        elif prov == "workable":
+            tasks.append(scrape_workable_board(slug, cname, payload.limit_per_source))
+        elif prov == "recruitee":
+            tasks.append(scrape_recruitee_board(slug, cname, payload.limit_per_source))
+
+    search_prov = (payload.search_provider or settings.SEARCH_PROVIDER or "").strip().lower()
+    search_key = (payload.search_api_key or settings.SEARCH_API_KEY or "").strip()
+    if payload.include_portals_search and search_prov in {"tavily", "serper"} and search_key:
+        tasks.append(
+            scrape_indian_portals_search(
+                search_prov,
+                search_key,
+                profile.target_roles,
+                keywords,
+                profile.preferred_locations,
+                payload.max_age_days or 10,
+                limit=30,
+            )
+        )
 
     if payload.include_remoteok:
         tasks.append(scrape_remoteok(keywords or ["python", "ai"], payload.limit_per_source))
@@ -384,16 +543,35 @@ async def scrape_jobs(
         skipped_old = len(fetched) - len(date_filtered)
         fetched = date_filtered
 
+    skipped_stack = 0
+    if payload.require_priority_stack:
+        stack_filtered = [
+            j for j in fetched if _matches_priority_stack(j.title, j.cleaned_description, profile)
+        ]
+        skipped_stack = len(fetched) - len(stack_filtered)
+        fetched = stack_filtered
+
+    # Prioritize Python / AI-ML / Backend + SQL / Postgres / MongoDB matches to the top before upsert
+    fetched.sort(
+        key=lambda j: (
+            _compute_skill_priority(j.title, j.cleaned_description, profile)[1],
+            j.posted_date or "",
+        ),
+        reverse=True,
+    )
+
     added = _upsert_fetched_jobs(current_user.id, fetched, db)
+    added_outs = [_serialize_job_out(r, profile) for r in added]
+    added_outs.sort(key=lambda x: x.priority_score, reverse=True)
     return {
-        "fetched_total": len(fetched) + skipped_foreign + skipped_senior + skipped_irrelevant + skipped_old,
+        "fetched_total": len(fetched) + skipped_foreign + skipped_senior + skipped_irrelevant + skipped_old + skipped_stack,
         "skipped_foreign": skipped_foreign,
         "skipped_senior": skipped_senior,
-        "skipped_irrelevant": skipped_irrelevant,
+        "skipped_irrelevant": skipped_irrelevant + skipped_stack,
         "skipped_old": skipped_old,
         "added_count": len(added),
         "skipped_duplicates": max(0, len(fetched) - len(added)),
-        "added": [JobOut.model_validate(r) for r in added],
+        "added": added_outs,
         "errors": errors,
     }
 
@@ -479,11 +657,12 @@ async def rank_jobs(
         if len(tok.strip()) >= 2
     } or {"python", "backend", "django", "fastapi", "ai", "ml"}
 
-    def _priority_key(j: JobPosting) -> tuple[int, int]:
+    def _priority_key(j: JobPosting) -> tuple[int, int, int]:
         is_entry_mid = 0 if _matches_experience_filter(j.title, j.cleaned_description, 3, True) else 1
+        _, skill_score = _compute_skill_priority(j.title, j.cleaned_description, profile)
         title_low = (j.title or "").lower()
         role_match = 0 if any(tok in title_low for tok in role_tokens) else 1
-        return (is_entry_mid, role_match)
+        return (is_entry_mid, role_match, -skill_score)
 
     if not payload.job_ids:
         pool.sort(key=_priority_key)
@@ -571,11 +750,17 @@ def cleanup_senior_jobs(
 def cleanup_stale_or_irrelevant_jobs(
     max_age_days: int = 10,
     match_target_roles: bool = True,
+    require_priority_stack: bool = True,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Remove unapplied jobs older than max_age_days or not matching candidate target_roles."""
+    """Remove unapplied/undrafted jobs older than max_age_days, off-title, or CI/CD/DevOps dominated."""
+    from app.models.application import Application
+
     profile = get_or_create_profile(current_user, db)
+    drafted_job_ids = set(
+        db.scalars(select(Application.job_id).where(Application.user_id == current_user.id)).all()
+    )
     rows = list(
         db.scalars(
             select(JobPosting).where(
@@ -586,13 +771,18 @@ def cleanup_stale_or_irrelevant_jobs(
     )
     deleted = 0
     for row in rows:
+        if row.id in drafted_job_ids:
+            continue
         old_fail = not _matches_date_filter(row.posted_date, max_age_days)
         title_fail = (
             match_target_roles
             and bool(profile.target_roles)
             and not _matches_title_relevance(row.title, profile.target_roles)
         )
-        if old_fail or title_fail:
+        stack_fail = require_priority_stack and not _matches_priority_stack(
+            row.title, row.cleaned_description, profile
+        )
+        if old_fail or title_fail or stack_fail:
             db.delete(row)
             deleted += 1
     db.commit()
