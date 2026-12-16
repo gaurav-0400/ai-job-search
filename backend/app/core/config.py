@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     SEARCH_PROVIDER: str = "none"
     SEARCH_API_KEY: str = ""
 
+    # Optional SMTP configuration for Forgot Password reset emails
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_USE_TLS: bool = True
+
     LUALATEX_BIN: str = "lualatex"
     XELATEX_BIN: str = "xelatex"
     STORAGE_DIR: Path = BASE_DIR / "storage"

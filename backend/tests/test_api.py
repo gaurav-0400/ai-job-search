@@ -239,3 +239,49 @@ def test_multi_user_isolation_and_llm_settings(client: TestClient):
     r_portals = client.get("/api/jobs/portal-links", headers={"Authorization": f"Bearer {token_a}"})
     assert r_portals.status_code == 200
     assert len(r_portals.json()["links"]) == 9
+
+
+def test_forgot_and_reset_password_via_smtp(client: TestClient):
+    r_reg = client.post(
+        "/api/auth/register",
+        json={"email": "reset@example.com", "full_name": "Reset User", "password": "oldpassword1"},
+    )
+    assert r_reg.status_code == 201
+
+    sent_codes: list[str] = []
+
+    def fake_send(to_email: str, full_name: str, code: str) -> None:
+        sent_codes.append(code)
+
+    with patch("app.routers.auth.is_smtp_configured", return_value=True), patch(
+        "app.routers.auth.send_password_reset_email", side_effect=fake_send
+    ):
+        r_forgot = client.post("/api/auth/forgot-password", json={"email": "reset@example.com"})
+        assert r_forgot.status_code == 200
+        assert len(sent_codes) == 1
+        code = sent_codes[0]
+
+    # Wrong code fails
+    r_bad = client.post(
+        "/api/auth/reset-password",
+        json={"email": "reset@example.com", "code": "000000" if code != "000000" else "111111", "new_password": "newpassword2"},
+    )
+    assert r_bad.status_code == 400
+
+    # Valid code updates password
+    r_ok = client.post(
+        "/api/auth/reset-password",
+        json={"email": "reset@example.com", "code": code, "new_password": "newpassword2"},
+    )
+    assert r_ok.status_code == 200
+
+    # Reusing same code fails
+    r_reuse = client.post(
+        "/api/auth/reset-password",
+        json={"email": "reset@example.com", "code": code, "new_password": "anotherpassword3"},
+    )
+    assert r_reuse.status_code == 400
+
+    # New password works for login, old password fails
+    assert client.post("/api/auth/login", json={"email": "reset@example.com", "password": "oldpassword1"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "reset@example.com", "password": "newpassword2"}).status_code == 200
