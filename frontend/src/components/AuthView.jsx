@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Briefcase, KeyRound, ShieldCheck } from "lucide-react";
+import { Briefcase } from "lucide-react";
 import api from "../api/client";
 
 export default function AuthView({ onAuthSuccess }) {
@@ -37,7 +37,7 @@ export default function AuthView({ onAuthSuccess }) {
           </div>
           <div>
             <h1 className="text-xl font-bold text-white">Ai-Job_Search</h1>
-            <p className="text-xs text-slate-400">Multi-user AI Job Search & Application Copilot</p>
+            <p className="text-xs text-slate-400">AI Job Search &amp; Application Assistant</p>
           </div>
         </div>
 
@@ -113,20 +113,9 @@ export default function AuthView({ onAuthSuccess }) {
             disabled={loading}
             className="w-full rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white transition"
           >
-            {loading ? "Please wait..." : mode === "register" ? "Create Account & Start" : "Sign In"}
+            {loading ? "Please wait..." : mode === "register" ? "Create Account" : "Sign In"}
           </button>
         </form>
-
-        <div className="mt-6 pt-5 border-t border-slate-800 space-y-2 text-xs text-slate-400">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-teal-400 shrink-0" />
-            <span>Every user has isolated CV profiles, scraped jobs, and PDFs in PostgreSQL.</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-teal-400 shrink-0" />
-            <span>Bring any LLM key: Groq (free tier), OpenAI, Gemini, OpenRouter, or custom.</span>
-          </div>
-        </div>
       </div>
     </div>
   );
