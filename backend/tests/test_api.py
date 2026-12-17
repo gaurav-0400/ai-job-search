@@ -285,3 +285,33 @@ def test_forgot_and_reset_password_via_smtp(client: TestClient):
     # New password works for login, old password fails
     assert client.post("/api/auth/login", json={"email": "reset@example.com", "password": "oldpassword1"}).status_code == 401
     assert client.post("/api/auth/login", json={"email": "reset@example.com", "password": "newpassword2"}).status_code == 200
+
+
+def test_brevo_https_email_dispatch(monkeypatch):
+    from app.core.config import settings
+    from app.services.email_service import is_smtp_configured, send_password_reset_email
+
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "brevo")
+    monkeypatch.setattr(settings, "EMAIL_API_KEY", "xkeysib-test-key")
+    monkeypatch.setattr(settings, "EMAIL_FROM", "sender@gmail.com")
+    assert is_smtp_configured() is True
+
+    captured: dict = {}
+
+    class FakeResp:
+        status_code = 201
+        text = "{}"
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        return FakeResp()
+
+    with patch("app.services.email_service.httpx.post", side_effect=fake_post):
+        send_password_reset_email("user@example.com", "Gaurav", "654321")
+
+    assert captured["url"] == "https://api.brevo.com/v3/smtp/email"
+    assert captured["headers"]["api-key"] == "xkeysib-test-key"
+    assert captured["json"]["sender"]["email"] == "sender@gmail.com"
+    assert "654321" in captured["json"]["textContent"]

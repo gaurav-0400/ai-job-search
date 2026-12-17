@@ -102,7 +102,7 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     if not is_smtp_configured():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="SMTP is not configured on the server. Add SMTP_HOST, SMTP_USER, and SMTP_PASSWORD in .env.",
+            detail="Email service is not configured. Add EMAIL_API_KEY + EMAIL_FROM (Brevo/Resend) or SMTP settings.",
         )
 
     user = db.scalar(select(User).where(User.email == payload.email.lower()))

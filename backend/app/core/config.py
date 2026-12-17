@@ -29,7 +29,12 @@ class Settings(BaseSettings):
     SEARCH_PROVIDER: str = "none"
     SEARCH_API_KEY: str = ""
 
-    # Optional SMTP configuration for Forgot Password reset emails
+    # Email delivery for Forgot Password (auto | brevo | resend | smtp)
+    EMAIL_PROVIDER: str = "auto"
+    EMAIL_API_KEY: str = ""
+    EMAIL_FROM: str = ""
+
+    # Optional SMTP configuration (works locally; Render free tier blocks ports 465/587)
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
@@ -44,7 +49,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
 
 settings = Settings()
