@@ -31,4 +31,18 @@ export async function downloadProtectedPdf(urlPath, filename) {
   window.URL.revokeObjectURL(blobUrl);
 }
 
+export function formatApiError(err, fallback = "Request failed") {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail
+      .map((item) => (typeof item === "string" ? item : item?.msg || JSON.stringify(item)))
+      .join(" | ");
+  }
+  if (detail && typeof detail === "object") {
+    return detail.msg || JSON.stringify(detail);
+  }
+  return err?.message || fallback;
+}
+
 export default api;

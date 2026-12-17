@@ -98,30 +98,35 @@ def _hash_reset_code(user_id: str, code: str) -> str:
 
 @router.post("/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    """Send a 6-digit password reset code via SMTP if configured."""
+    """Verify user email exists in DB, then send a 6-digit password reset code."""
+    user = db.scalar(select(User).where(User.email == payload.email.lower()))
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No user found with this email.",
+        )
+
     if not is_smtp_configured():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Email service is not configured. Add EMAIL_API_KEY + EMAIL_FROM (Brevo/Resend) or SMTP settings.",
         )
 
-    user = db.scalar(select(User).where(User.email == payload.email.lower()))
-    if user:
-        code = f"{secrets.randbelow(900000) + 100000}"
-        try:
-            send_password_reset_email(user.email, user.full_name, code)
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Failed to send reset email: {exc}",
-            ) from exc
-        user.reset_code_hash = _hash_reset_code(user.id, code)
-        user.reset_code_expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
-        user.reset_attempts = 0
-        db.add(user)
-        db.commit()
+    code = f"{secrets.randbelow(900000) + 100000}"
+    try:
+        send_password_reset_email(user.email, user.full_name, code)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to send reset email: {exc}",
+        ) from exc
+    user.reset_code_hash = _hash_reset_code(user.id, code)
+    user.reset_code_expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+    user.reset_attempts = 0
+    db.add(user)
+    db.commit()
 
-    return {"message": "If an account exists for that email, a 6-digit reset code has been sent."}
+    return {"message": "A 6-digit reset code has been sent to your email."}
 
 
 @router.post("/reset-password")

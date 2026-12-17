@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Briefcase } from "lucide-react";
-import api from "../api/client";
+import api, { formatApiError } from "../api/client";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function AuthView({ onAuthSuccess }) {
   const [mode, setMode] = useState("login"); // login | register | forgot | reset
@@ -23,15 +25,22 @@ export default function AuthView({ onAuthSuccess }) {
     e.preventDefault();
     setError("");
     setNotice("");
+
+    const cleanEmail = email.trim();
+    if (!EMAIL_RE.test(cleanEmail)) {
+      setError("Please enter a valid email address (e.g. name@example.com).");
+      return;
+    }
+
     setLoading(true);
     try {
       if (mode === "forgot") {
-        const { data } = await api.post("/auth/forgot-password", { email });
+        const { data } = await api.post("/auth/forgot-password", { email: cleanEmail });
         setNotice(data.message);
         setMode("reset");
       } else if (mode === "reset") {
         const { data } = await api.post("/auth/reset-password", {
-          email,
+          email: cleanEmail,
           code: resetCode.trim(),
           new_password: newPassword,
         });
@@ -49,7 +58,7 @@ export default function AuthView({ onAuthSuccess }) {
         onAuthSuccess(data.user);
       }
     } catch (err) {
-      setError(err.response?.data?.detail || "Request failed");
+      setError(formatApiError(err, "Request failed"));
     } finally {
       setLoading(false);
     }

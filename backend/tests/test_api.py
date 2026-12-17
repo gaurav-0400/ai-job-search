@@ -256,6 +256,11 @@ def test_forgot_and_reset_password_via_smtp(client: TestClient):
     with patch("app.routers.auth.is_smtp_configured", return_value=True), patch(
         "app.routers.auth.send_password_reset_email", side_effect=fake_send
     ):
+        r_missing = client.post("/api/auth/forgot-password", json={"email": "missing@example.com"})
+        assert r_missing.status_code == 404
+        assert "No user found" in r_missing.json()["detail"]
+        assert len(sent_codes) == 0
+
         r_forgot = client.post("/api/auth/forgot-password", json={"email": "reset@example.com"})
         assert r_forgot.status_code == 200
         assert len(sent_codes) == 1
