@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Briefcase } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Briefcase, Loader2, Sparkles } from "lucide-react";
 import api, { formatApiError } from "../api/client";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -14,6 +14,11 @@ export default function AuthView({ onAuthSuccess }) {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    // Pre-warm sleeping cloud backend while user types credentials
+    api.get("/health", { timeout: 65000 }).catch(() => {});
+  }, []);
 
   function switchMode(next) {
     setMode(next);
@@ -217,13 +222,23 @@ export default function AuthView({ onAuthSuccess }) {
             </>
           )}
 
+          {loading && (
+            <div className="rounded-lg border border-teal-500/30 bg-teal-500/10 px-3 py-2 text-xs text-teal-300 flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>
+                Please wait, processing... Wishing you good luck on your job search!
+              </span>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white transition"
+            className="w-full rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white transition inline-flex items-center justify-center gap-2"
           >
+            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             {loading
-              ? "Please wait..."
+              ? "Please wait, processing..."
               : mode === "register"
               ? "Create Account"
               : mode === "forgot"

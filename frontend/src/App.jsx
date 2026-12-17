@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
-import { BarChart3, Briefcase, FileCheck2, LogOut, Palette, Search, Settings } from "lucide-react";
+import { BarChart3, Briefcase, FileCheck2, Loader2, LogOut, Palette, Search, Settings, Sparkles } from "lucide-react";
 import api from "./api/client";
+
+const LOADING_WISHES = [
+  "Wishing you good luck on your job search!",
+  "Please wait, processing... Waking up your AI workspace.",
+  "Warming up ATS boards & resume tools...",
+  "Every great application brings you one step closer!",
+];
+const IS_REMOTE_PROD = Boolean(import.meta.env.VITE_API_URL);
 import ApplyStudioView from "./components/ApplyStudioView";
 import AuthView from "./components/AuthView";
 import JobsView from "./components/JobsView";
@@ -10,6 +18,7 @@ import TrackerView from "./components/TrackerView";
 export default function App() {
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [waitSeconds, setWaitSeconds] = useState(0);
   const [backendError, setBackendError] = useState("");
   const [page, setPage] = useState("setup");
   const [selectedJob, setSelectedJob] = useState(null);
@@ -29,16 +38,19 @@ export default function App() {
       return;
     }
     setCheckingAuth(true);
+    setWaitSeconds(0);
     setBackendError("");
     api
-      .get("/auth/me", { timeout: 8000 })
+      .get("/auth/me", { timeout: IS_REMOTE_PROD ? 65000 : 12000 })
       .then(({ data }) => setUser(data))
       .catch((err) => {
         if (err.response?.status === 401 || err.response?.status === 403) {
           localStorage.removeItem("ai_job_search_token");
         } else {
           setBackendError(
-            "Backend API (port 8000) is not responding. Restart uvicorn in your backend terminal and click Retry."
+            IS_REMOTE_PROD
+              ? "Server is taking longer than usual to wake up. Please click Retry Connection in a moment."
+              : "Backend API (port 8000) is not responding. Start uvicorn in your backend terminal and click Retry."
           );
         }
       })
@@ -49,15 +61,39 @@ export default function App() {
     loadSession();
   }, []);
 
+  useEffect(() => {
+    if (!checkingAuth) return undefined;
+    const id = setInterval(() => setWaitSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [checkingAuth]);
+
   function handleLogout() {
     localStorage.removeItem("ai_job_search_token");
     setUser(null);
   }
 
   if (checkingAuth) {
+    const wish = LOADING_WISHES[Math.floor(waitSeconds / 4) % LOADING_WISHES.length];
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-400 text-sm">
-        Loading Ai-Job_Search...
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 px-4">
+        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-8 text-center space-y-4 shadow-xl">
+          <div className="mx-auto relative h-14 w-14 rounded-2xl bg-teal-500/20 border border-teal-500/40 flex items-center justify-center text-teal-400">
+            <Briefcase className="w-7 h-7" />
+            <Loader2 className="w-5 h-5 animate-spin absolute -bottom-1.5 -right-1.5 text-teal-400 bg-slate-900/90 rounded-full p-0.5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-white">Please wait, processing...</h2>
+            <p className="text-sm text-teal-400 font-medium mt-1 flex items-center justify-center gap-1.5">
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>{wish}</span>
+            </p>
+          </div>
+          <p className="text-xs text-slate-400">
+            {waitSeconds >= 3
+              ? `Connecting to server (${waitSeconds}s) — free cloud servers take ~30–50s to wake up.`
+              : "Loading your Ai-Job_Search workspace..."}
+          </p>
+        </div>
       </div>
     );
   }
