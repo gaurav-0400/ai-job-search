@@ -272,16 +272,16 @@ def _matches_date_filter(posted_date: str | None, max_age_days: int | None) -> b
     return age <= max_age_days
 
 
-_PRIORITY_SKILL_RULES: list[tuple[str, re.Pattern[str], int]] = [
-    ("Python", re.compile(r"\bpython\b", re.I), 25),
-    ("AI/ML", re.compile(r"\b(?:ai|ml|ai/ml|machine\s+learning|deep\s+learning|artificial\s+intelligence)\b", re.I), 22),
-    ("GenAI/LLM/RAG", re.compile(r"\b(?:genai|gen\s*ai|generative\s+ai|llms?|rag|langchain|embeddings?)\b", re.I), 20),
-    ("FastAPI/Django", re.compile(r"\b(?:fastapi|django|flask|drf)\b", re.I), 18),
-    ("Backend", re.compile(r"\b(?:backend|back-end|rest\s*api|restful)\b", re.I), 15),
-    ("Software Dev", re.compile(r"\b(?:software\s+(?:developer|engineer|development)|sde)\b", re.I), 10),
-    ("PostgreSQL", re.compile(r"\b(?:postgres|postgresql)\b", re.I), 18),
-    ("SQL", re.compile(r"\bsql\b", re.I), 14),
-    ("MongoDB", re.compile(r"\b(?:mongodb|mongo)\b", re.I), 18),
+_PRIORITY_SKILL_RULES: list[tuple[str, re.Pattern[str], int, str]] = [
+    ("Python", re.compile(r"\bpython\b", re.I), 20, "core"),
+    ("AI/ML", re.compile(r"\b(?:ai|ml|ai/ml|machine\s+learning|deep\s+learning|artificial\s+intelligence)\b", re.I), 15, "core"),
+    ("GenAI/LLM/RAG", re.compile(r"\b(?:genai|gen\s*ai|generative\s+ai|llms?|rag|langchain|embeddings?)\b", re.I), 15, "core"),
+    ("FastAPI/Django", re.compile(r"\b(?:fastapi|django|flask|drf)\b", re.I), 15, "core"),
+    ("Backend", re.compile(r"\b(?:backend|back-end|rest\s*api|restful)\b", re.I), 10, "core"),
+    ("Software Dev", re.compile(r"\b(?:software\s+(?:developer|engineer|development)|sde)\b", re.I), 8, "core"),
+    ("PostgreSQL", re.compile(r"\b(?:postgres|postgresql)\b", re.I), 10, "db"),
+    ("SQL", re.compile(r"\bsql\b", re.I), 8, "db"),
+    ("MongoDB", re.compile(r"\b(?:mongodb|mongo)\b", re.I), 10, "db"),
 ]
 
 _DEVOPS_SIGNAL_RE = re.compile(
@@ -296,20 +296,33 @@ def _compute_skill_priority(
     description: str,
     profile: CandidateProfile | None = None,
 ) -> tuple[list[str], int]:
-    """Extract prioritized Python/AI/Backend/DB skills from title+JD and compute priority score."""
+    """Extract matched skills and compute a normalized 0-100 Skill Match score.
+
+    Breakdown (out of 100):
+    - Core Python / AI-ML / Backend stack: up to 50 pts
+    - Database stack (SQL / PostgreSQL / MongoDB + combo bonus): up to 25 pts
+    - Title keyword alignment: up to 15 pts
+    - Extra custom skills from candidate profile: up to 10 pts
+    """
     title_text = title or ""
     full_text = f"{title_text}\n{description or ''}"
     matched: list[str] = []
-    score = 0
+    core_pts = 0
+    db_pts = 0
+    title_pts = 0
 
-    for label, pat, weight in _PRIORITY_SKILL_RULES:
+    for label, pat, weight, bucket in _PRIORITY_SKILL_RULES:
         if pat.search(full_text):
             matched.append(label)
-            score += weight
+            if bucket == "core":
+                core_pts += weight
+            else:
+                db_pts += weight
             if pat.search(title_text):
-                score += 8
+                title_pts += 8 if label in (_CORE_STACK_LABELS | {"Backend"}) else 7
 
     # Include custom profile skills if not already covered
+    custom_pts = 0
     if profile and isinstance(profile.skills, dict):
         seen_low = {m.lower() for m in matched}
         for cat in profile.skills.get("categories", []):
@@ -319,15 +332,18 @@ def _compute_skill_priority(
                     if re.search(rf"\b{re.escape(s_clean)}\b", full_text, re.I):
                         matched.append(s_clean)
                         seen_low.add(s_clean.lower())
-                        score += 4
+                        custom_pts += 3
 
-    # Boost roles combining Python/AI/Backend with Databases (SQL / PostgreSQL / MongoDB)
     has_db = any(db in matched for db in ("SQL", "PostgreSQL", "MongoDB"))
     has_core = any(c in matched for c in _CORE_STACK_LABELS)
     if has_core and has_db:
-        score += 15
+        db_pts += 5
 
-    return matched[:12], score
+    total_score = min(
+        100,
+        min(50, core_pts) + min(25, db_pts) + min(15, title_pts) + min(10, custom_pts),
+    )
+    return matched[:12], total_score
 
 
 def _matches_priority_stack(
@@ -459,26 +475,30 @@ async def scrape_jobs(
     keywords = list(dict.fromkeys(k.strip(",/") for k in keywords if len(k.strip()) >= 2))[:12]
 
     tasks = []
-    for src in sources:
-        prov = src.get("provider") if isinstance(src, dict) else src.provider
-        slug = src.get("slug") if isinstance(src, dict) else src.slug
-        cname = (src.get("company_name") if isinstance(src, dict) else src.company_name) or ""
-        if prov == "greenhouse":
-            tasks.append(scrape_greenhouse_board(slug, cname, payload.limit_per_source))
-        elif prov == "lever":
-            tasks.append(scrape_lever_board(slug, cname, payload.limit_per_source))
-        elif prov == "ashby":
-            tasks.append(scrape_ashby_board(slug, cname, payload.limit_per_source))
-        elif prov == "zohorecruit":
-            tasks.append(scrape_zohorecruit_board(slug, cname, payload.limit_per_source))
-        elif prov == "keka":
-            tasks.append(scrape_keka_board(slug, cname, payload.limit_per_source))
-        elif prov == "smartrecruiters":
-            tasks.append(scrape_smartrecruiters_board(slug, cname, payload.limit_per_source))
-        elif prov == "workable":
-            tasks.append(scrape_workable_board(slug, cname, payload.limit_per_source))
-        elif prov == "recruitee":
-            tasks.append(scrape_recruitee_board(slug, cname, payload.limit_per_source))
+    if payload.include_ats_boards:
+        for src in sources:
+            enabled = src.get("enabled", True) if isinstance(src, dict) else getattr(src, "enabled", True)
+            if not enabled:
+                continue
+            prov = src.get("provider") if isinstance(src, dict) else src.provider
+            slug = src.get("slug") if isinstance(src, dict) else src.slug
+            cname = (src.get("company_name") if isinstance(src, dict) else src.company_name) or ""
+            if prov == "greenhouse":
+                tasks.append(scrape_greenhouse_board(slug, cname, payload.limit_per_source))
+            elif prov == "lever":
+                tasks.append(scrape_lever_board(slug, cname, payload.limit_per_source))
+            elif prov == "ashby":
+                tasks.append(scrape_ashby_board(slug, cname, payload.limit_per_source))
+            elif prov == "zohorecruit":
+                tasks.append(scrape_zohorecruit_board(slug, cname, payload.limit_per_source))
+            elif prov == "keka":
+                tasks.append(scrape_keka_board(slug, cname, payload.limit_per_source))
+            elif prov == "smartrecruiters":
+                tasks.append(scrape_smartrecruiters_board(slug, cname, payload.limit_per_source))
+            elif prov == "workable":
+                tasks.append(scrape_workable_board(slug, cname, payload.limit_per_source))
+            elif prov == "recruitee":
+                tasks.append(scrape_recruitee_board(slug, cname, payload.limit_per_source))
 
     search_prov = (payload.search_provider or settings.SEARCH_PROVIDER or "").strip().lower()
     search_key = (payload.search_api_key or settings.SEARCH_API_KEY or "").strip()

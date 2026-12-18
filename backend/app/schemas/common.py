@@ -95,6 +95,7 @@ class ATSSourceItem(BaseModel):
     )
     slug: str = Field(min_length=1, max_length=120)
     company_name: str = ""
+    enabled: bool = True
 
 
 class ProfilePayload(BaseModel):
@@ -138,6 +139,7 @@ class ProfileOut(ProfilePayload):
 # --- Jobs ---
 class ScrapeRequest(BaseModel):
     ats_sources: list[ATSSourceItem] = Field(default_factory=list)
+    include_ats_boards: bool = True
     include_remoteok: bool = False
     include_arbeitnow: bool = False
     include_portals_search: bool = False

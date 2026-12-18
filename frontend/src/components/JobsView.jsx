@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
-import { Award, ExternalLink, Globe, PlusCircle, Search, Sparkles, Trash2 } from "lucide-react";
+import {
+  Award,
+  Calendar,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Search,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import api from "../api/client";
 
 export default function JobsView({ onSelectForApply }) {
   const [jobs, setJobs] = useState([]);
-  const [portalLinks, setPortalLinks] = useState([]);
-  const [serverSearchConfigured, setServerSearchConfigured] = useState(false);
-  const [showPortalsPanel, setShowPortalsPanel] = useState(true);
-  const [importForm, setImportForm] = useState({
-    url: "",
-    title: "",
-    company: "",
-    location: "",
-    raw_text: "",
-  });
+  const [expandedIds, setExpandedIds] = useState({});
   const [includeRemoteOk, setIncludeRemoteOk] = useState(false);
   const [includeArbeitnow, setIncludeArbeitnow] = useState(false);
   const [includePortalsSearch, setIncludePortalsSearch] = useState(
@@ -40,27 +40,12 @@ export default function JobsView({ onSelectForApply }) {
     loadJobs();
   }, []);
 
-  useEffect(() => {
-    loadPortalLinks();
-  }, [maxAgeDays]);
-
   async function loadJobs() {
     try {
       const { data } = await api.get("/jobs");
       setJobs(data);
     } catch (e) {
       setErr(e.response?.data?.detail || "Failed to load jobs");
-    }
-  }
-
-  async function loadPortalLinks() {
-    try {
-      const days = maxAgeDays === "all" ? 30 : Number(maxAgeDays);
-      const { data } = await api.get(`/jobs/portal-links?max_age_days=${days}`);
-      setPortalLinks(data.links || []);
-      setServerSearchConfigured(Boolean(data.server_search_configured));
-    } catch {
-      // ignore non-critical launcher fetch error
     }
   }
 
@@ -100,21 +85,8 @@ export default function JobsView({ onSelectForApply }) {
     }
   }
 
-  async function runImport(e) {
-    e.preventDefault();
-    setBusy(true);
-    setErr("");
-    setMsg("");
-    try {
-      const { data } = await api.post("/jobs/import", importForm);
-      setMsg(`Imported "${data.title}" (${data.guard_verdict}).`);
-      setImportForm({ url: "", title: "", company: "", location: "", raw_text: "" });
-      await loadJobs();
-    } catch (e2) {
-      setErr(e2.response?.data?.detail || "Import failed");
-    } finally {
-      setBusy(false);
-    }
+  function toggleDetails(id) {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
   async function runRank(rerankAll = false) {
@@ -382,162 +354,6 @@ export default function JobsView({ onSelectForApply }) {
         </div>
       )}
 
-      {/* 9 Indian Job Portals Quick Launcher + Tavily/Serper Search API */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Globe className="w-4 h-4 text-teal-400" />
-            9 Indian Portals Discovery (Naukri · LinkedIn · Indeed · Instahyre · Wellfound · Cutshort · Hirist · Foundit · iimjobs)
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowPortalsPanel((v) => !v)}
-            className="text-xs text-teal-400 hover:text-teal-300 font-medium"
-          >
-            {showPortalsPanel ? "Hide Panel" : "Show 9 Portals"}
-          </button>
-        </div>
-
-        {showPortalsPanel && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {portalLinks.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs"
-                >
-                  <div>
-                    <div className="font-semibold text-white">{p.name}</div>
-                    <div className="text-[11px] text-slate-400">{p.domain}</div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <a
-                      href={p.direct_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-md bg-teal-600 hover:bg-teal-500 px-2 py-1 text-[11px] font-medium text-white"
-                    >
-                      Open
-                    </a>
-                    <a
-                      href={p.google_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={`Google site:${p.domain} last ${maxAgeDays === "all" ? 30 : maxAgeDays} days`}
-                      className="rounded-md border border-slate-700 hover:border-teal-500 px-2 py-1 text-[11px] text-slate-300"
-                    >
-                      Google
-                    </a>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 flex flex-wrap items-center gap-3 text-xs">
-              <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-teal-300">
-                <input
-                  type="checkbox"
-                  checked={includePortalsSearch}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setIncludePortalsSearch(checked);
-                    localStorage.setItem("ai_job_portals_search", String(checked));
-                  }}
-                />
-                Auto-Scrape 9 Portals via Search API on &quot;Scrape Free Boards&quot;
-              </label>
-              <select
-                value={searchProvider}
-                onChange={(e) => {
-                  setSearchProvider(e.target.value);
-                  localStorage.setItem("ai_job_search_provider", e.target.value);
-                }}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white"
-              >
-                <option value="tavily">Tavily Search API (1,000 free/mo)</option>
-                <option value="serper">Serper.dev Google API (2,500 free)</option>
-              </select>
-              <input
-                type="password"
-                value={searchApiKey}
-                onChange={(e) => {
-                  setSearchApiKey(e.target.value);
-                  localStorage.setItem("ai_job_search_key", e.target.value);
-                }}
-                placeholder={
-                  serverSearchConfigured
-                    ? "Using server .env key (or paste override)"
-                    : "Optional: Paste Tavily tvly-... or Serper API key"
-                }
-                className="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1 text-xs text-white"
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Import Single URL or Paste JD */}
-      <form
-        onSubmit={runImport}
-        className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3"
-      >
-        <div className="flex items-center gap-2 text-sm font-semibold text-white">
-          <PlusCircle className="w-4 h-4 text-teal-400" />
-          Import Single Job (Direct URL or Paste Job Description from Naukri / LinkedIn)
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input
-            type="text"
-            placeholder="Job URL (Ashby, Greenhouse, Careers)"
-            value={importForm.url}
-            onChange={(e) => setImportForm({ ...importForm, url: e.target.value })}
-            className="md:col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-          />
-          <input
-            type="text"
-            placeholder="Role Title (if pasting text)"
-            value={importForm.title}
-            onChange={(e) => setImportForm({ ...importForm, title: e.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-          />
-          <input
-            type="text"
-            placeholder="Company Name (if pasting)"
-            value={importForm.company}
-            onChange={(e) => setImportForm({ ...importForm, company: e.target.value })}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-          />
-        </div>
-        <textarea
-          rows={2}
-          placeholder="Optional: Paste full job description text here (useful for LinkedIn/Naukri login-walled postings)"
-          value={importForm.raw_text}
-          onChange={(e) => setImportForm({ ...importForm, raw_text: e.target.value })}
-          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-        />
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg border border-slate-700 hover:border-teal-500 px-4 py-1.5 text-sm font-medium text-slate-200"
-          >
-            Import &amp; Run Posting Guard
-          </button>
-          <button
-            type="button"
-            disabled={busy || (!importForm.url && !importForm.title && !importForm.company && !importForm.raw_text)}
-            onClick={() => {
-              setImportForm({ url: "", title: "", company: "", location: "", raw_text: "" });
-              setErr("");
-              setMsg("");
-            }}
-            className="rounded-lg border border-slate-800 hover:border-slate-600 disabled:opacity-40 px-4 py-1.5 text-sm font-medium text-slate-400 hover:text-slate-200"
-          >
-            Clear
-          </button>
-        </div>
-      </form>
-
       {/* Filter & City Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-3">
         <div className="flex flex-wrap gap-2">
@@ -576,7 +392,7 @@ export default function JobsView({ onSelectForApply }) {
         {visibleJobs.length === 0 ? (
           <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
             No matching jobs for this filter. Click <strong>Scrape Free Boards</strong>, switch filter to{" "}
-            <strong>All</strong>, or import a job URL/JD above.
+            <strong>All</strong>, or use the <strong>Manual Apply</strong> tab to import a job URL/JD.
           </div>
         ) : (
           visibleJobs.map((job) => (
@@ -602,15 +418,17 @@ export default function JobsView({ onSelectForApply }) {
                         Unranked
                       </span>
                     )}
-                    {job.priority_score > 0 && (
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border border-teal-500/30 bg-teal-500/10 text-teal-300">
-                        Stack Match: {job.priority_score}
-                      </span>
-                    )}
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-teal-500/30 bg-teal-500/10 text-teal-300">
+                      Skill Match: {job.priority_score ?? 0}/100
+                    </span>
                   </div>
                   <p className="text-sm text-slate-300 mt-0.5">
                     {job.company} {job.location ? `· ${job.location}` : ""} ·{" "}
                     <span className="text-xs text-slate-400">{job.portal}</span>
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-teal-400" />
+                    <span>Posted: {job.posted_date || "Date not listed"}</span>
                   </p>
                   {job.matched_skills?.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
@@ -675,9 +493,33 @@ export default function JobsView({ onSelectForApply }) {
                 </div>
               )}
 
+              {job.cleaned_description && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => toggleDetails(job.id)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-teal-400 hover:text-teal-300"
+                  >
+                    {expandedIds[job.id] ? (
+                      <>
+                        Hide Details <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        View Details <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
+                  {expandedIds[job.id] && (
+                    <div className="mt-2 rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs text-slate-300 whitespace-pre-wrap max-h-60 overflow-y-auto">
+                      {job.cleaned_description}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-3 text-[11px] text-slate-400">
                 <span>Guard: {job.guard_verdict}</span>
-                {job.posted_date && <span>Posted: {job.posted_date}</span>}
                 {job.eligibility_gate && <span>Eligibility: {job.eligibility_gate}</span>}
                 {job.language_gate && <span>Language: {job.language_gate}</span>}
                 {job.location_verdict && <span>Location: {job.location_verdict}</span>}

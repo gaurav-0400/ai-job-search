@@ -320,3 +320,102 @@ def test_brevo_https_email_dispatch(monkeypatch):
     assert captured["headers"]["api-key"] == "xkeysib-test-key"
     assert captured["json"]["sender"]["email"] == "sender@gmail.com"
     assert "654321" in captured["json"]["textContent"]
+
+
+def test_skill_match_score_normalized_to_100():
+    from app.models.profile import CandidateProfile
+    from app.routers.jobs import _compute_skill_priority
+
+    profile = CandidateProfile(
+        user_id="u1",
+        target_roles=["Python Developer", "AI Engineer", "Backend Developer"],
+        skills={"categories": [{"name": "Languages", "items": ["Python", "PostgreSQL", "FastAPI", "Docker"]}]},
+    )
+
+    matched_high, score_high = _compute_skill_priority(
+        "Python Backend AI Engineer",
+        "Build GenAI, RAG, and LLM microservices using Python, FastAPI, Django, PostgreSQL, SQL, and MongoDB.",
+        profile,
+    )
+    assert 0 <= score_high <= 100
+    assert score_high >= 75
+    assert "Python" in matched_high
+    assert "PostgreSQL" in matched_high
+
+    matched_low, score_low = _compute_skill_priority(
+        "HR Operations Coordinator",
+        "Manage payroll and onboarding spreadsheets.",
+        profile,
+    )
+    assert score_low == 0
+    assert matched_low == []
+
+
+def test_cv_upload_merges_target_roles_without_overwriting(client: TestClient):
+    r_reg = client.post(
+        "/api/auth/register",
+        json={"email": "cvroles@example.com", "full_name": "CV Roles", "password": "password123"},
+    )
+    assert r_reg.status_code == 201
+    token = r_reg.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    client.put(
+        "/api/profile",
+        headers=headers,
+        json={"target_roles": ["Custom Manual Role", "Python Developer"]},
+    )
+
+    parsed_mock = {
+        "full_name": "CV Roles",
+        "email": "cvroles@example.com",
+        "target_roles": ["Python Developer", "AI Engineer", "FastAPI Backend Developer"],
+        "skills": {"categories": [{"name": "Backend", "items": ["Python", "FastAPI"]}]},
+    }
+    with patch("app.routers.profile.extract_pdf_text_and_links", return_value=("Sample CV text", "")), patch(
+        "app.routers.profile.parse_cv_to_profile", new=AsyncMock(return_value=parsed_mock)
+    ):
+        r_up = client.post(
+            "/api/profile/upload-cv",
+            headers=headers,
+            files={"file": ("resume.pdf", b"%PDF-1.4 fake", "application/pdf")},
+        )
+        assert r_up.status_code == 200
+        roles = r_up.json()["profile"]["target_roles"]
+        assert "Custom Manual Role" in roles
+        assert "AI Engineer" in roles
+        assert "FastAPI Backend Developer" in roles
+        assert roles.count("Python Developer") == 1
+
+
+def test_disabled_ats_source_not_scraped(client: TestClient):
+    r_reg = client.post(
+        "/api/auth/register",
+        json={"email": "atsfilter@example.com", "full_name": "ATS Filter", "password": "password123"},
+    )
+    assert r_reg.status_code == 201
+    token = r_reg.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    called_slugs: list[str] = []
+
+    async def fake_ashby(slug: str, company_name: str = "", limit: int = 50):
+        called_slugs.append(slug)
+        return []
+
+    with patch("app.routers.jobs.scrape_ashby_board", side_effect=fake_ashby):
+        r = client.post(
+            "/api/jobs/scrape",
+            headers=headers,
+            json={
+                "ats_sources": [
+                    {"provider": "ashby", "slug": "enabled-co", "company_name": "Enabled Co", "enabled": True},
+                    {"provider": "ashby", "slug": "paused-co", "company_name": "Paused Co", "enabled": False},
+                ],
+                "include_ats_boards": True,
+                "include_remoteok": False,
+                "include_arbeitnow": False,
+            },
+        )
+        assert r.status_code == 200
+        assert called_slugs == ["enabled-co"]

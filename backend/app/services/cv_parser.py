@@ -33,7 +33,8 @@ def extract_pdf_text_and_links(pdf_bytes: bytes) -> tuple[str, list[str]]:
 CV_EXTRACT_SYSTEM = """You are a precise resume parser. Extract ONLY facts explicitly present in the provided CV text and extracted links.
 STRICT RULES:
 - NEVER invent, assume, or extrapolate any date, company, title, degree, metric, spoken language, or skill not stated in the CV.
-- If a field is not mentioned in the CV (e.g., spoken_languages, work_authorization, target_roles), leave it empty ([] or "").
+- For "target_roles", derive 3-6 realistic job titles the candidate qualifies for based strictly on the skills, experience, and projects in the CV (e.g., "Python Developer", "Backend Developer", "FastAPI Developer", "AI Engineer").
+- If spoken_languages or work_authorization are not mentioned in the CV, leave them empty ([] or "").
 - Return ONLY valid JSON matching the exact requested keys."""
 
 
@@ -52,6 +53,7 @@ async def parse_cv_to_profile(raw_text: str, extracted_links: list[str], config:
   "github_url": "string",
   "employment_status": "string",
   "work_authorization": "string",
+  "target_roles": ["3-6 suitable job titles grounded strictly in CV skills & experience"],
   "spoken_languages": [{{"language": "string", "level": "string", "notes": ""}}],
   "education": [{{"degree": "string", "period": "string", "institution": "string", "details": "string"}}],
   "experience": [{{"title": "string", "company": "string", "period": "string", "location": "string", "bullets": ["string"]}}],
@@ -79,6 +81,7 @@ CV Text:
         github_url=data.get("github_url", "") or "",
         employment_status=data.get("employment_status", "") or "",
         work_authorization=data.get("work_authorization", "") or "",
+        target_roles=[str(r).strip() for r in (data.get("target_roles") or []) if str(r).strip()],
         spoken_languages=data.get("spoken_languages") or [],
         education=data.get("education") or [],
         experience=data.get("experience") or [],

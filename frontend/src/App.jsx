@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BarChart3, Briefcase, FileCheck2, Loader2, LogOut, Palette, Search, Settings, Sparkles } from "lucide-react";
+import { BarChart3, Briefcase, FileCheck2, Globe, Loader2, LogOut, Palette, Search, Settings, Sparkles } from "lucide-react";
 import api from "./api/client";
 
 const LOADING_WISHES = [
@@ -12,6 +12,7 @@ const IS_REMOTE_PROD = Boolean(import.meta.env.VITE_API_URL);
 import ApplyStudioView from "./components/ApplyStudioView";
 import AuthView from "./components/AuthView";
 import JobsView from "./components/JobsView";
+import ManualApplyView from "./components/ManualApplyView";
 import SetupView from "./components/SetupView";
 import TrackerView from "./components/TrackerView";
 
@@ -135,6 +136,7 @@ export default function App() {
   const navItems = [
     { id: "setup", label: "Setup & LLM Key", icon: Settings },
     { id: "jobs", label: "Scrape & Rank", icon: Search },
+    { id: "manual", label: "Manual Apply", icon: Globe },
     { id: "apply", label: "Apply Studio", icon: FileCheck2 },
     { id: "tracker", label: "Tracker & Prep", icon: BarChart3 },
   ];
@@ -223,6 +225,14 @@ export default function App() {
         {page === "setup" && <SetupView user={user} onUserUpdated={setUser} />}
         {page === "jobs" && (
           <JobsView
+            onSelectForApply={(job) => {
+              setSelectedJob(job);
+              setPage("apply");
+            }}
+          />
+        )}
+        {page === "manual" && (
+          <ManualApplyView
             onSelectForApply={(job) => {
               setSelectedJob(job);
               setPage("apply");

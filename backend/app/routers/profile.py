@@ -16,7 +16,12 @@ router = APIRouter(prefix="/api/profile", tags=["profile"])
 def get_or_create_profile(user: User, db: Session) -> CandidateProfile:
     profile = db.scalar(select(CandidateProfile).where(CandidateProfile.user_id == user.id))
     if not profile:
-        profile = CandidateProfile(user_id=user.id, full_name=user.full_name, email=user.email)
+        profile = CandidateProfile(
+            user_id=user.id,
+            full_name=user.full_name,
+            email=user.email,
+            work_authorization="India",
+        )
         db.add(profile)
         db.commit()
         db.refresh(profile)
@@ -99,6 +104,14 @@ async def upload_cv(
                 profile.work_authorization = parsed["work_authorization"]
             if parsed.get("spoken_languages") and not profile.spoken_languages:
                 profile.spoken_languages = parsed["spoken_languages"]
+            if parsed.get("target_roles"):
+                existing_roles = list(profile.target_roles or [])
+                seen = {r.lower() for r in existing_roles}
+                for role in parsed["target_roles"]:
+                    if role and role.lower() not in seen:
+                        existing_roles.append(role)
+                        seen.add(role.lower())
+                profile.target_roles = existing_roles
             parsed_with_llm = True
         except LLMError as exc:
             llm_warning = str(exc)

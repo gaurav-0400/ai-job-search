@@ -173,18 +173,10 @@ export default function ApplyStudioView({ selectedJob, onApplicationUpdated }) {
           <button
             type="button"
             disabled={!jobId || busy}
-            onClick={runEvaluate}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 hover:border-teal-500 disabled:opacity-50 px-4 py-2 text-sm font-medium text-white"
-          >
-            <CheckCircle2 className="w-4 h-4 text-teal-400" /> 1. Deep Evaluate Fit
-          </button>
-          <button
-            type="button"
-            disabled={!jobId || busy}
             onClick={runDraft}
             className="inline-flex items-center gap-2 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 px-4 py-2 text-sm font-semibold text-white"
           >
-            <Sparkles className="w-4 h-4" /> 2. Draft, Review & Compile PDFs
+            <Sparkles className="w-4 h-4" /> Draft, Review &amp; Compile PDFs
           </button>
 
           {appData?.cv_pdf_path && (
